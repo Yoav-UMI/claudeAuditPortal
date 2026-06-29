@@ -1,0 +1,729 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Claude Audit Portal</title>
+<script src="https://unpkg.com/@microsoft/msal-browser@3.10.0/lib/msal-browser.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.14.0/dist/tabler-icons.min.css">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg: #f8f8f6;
+  --surface: #ffffff;
+  --surface2: #f1f0ec;
+  --border: rgba(0,0,0,0.1);
+  --border2: rgba(0,0,0,0.18);
+  --text: #1a1a18;
+  --text2: #6b6b67;
+  --text3: #9b9b96;
+  --accent: #5c3abd;
+  --accent-bg: #eeedfe;
+  --accent-text: #3c3489;
+  --success: #0f6e56;
+  --success-bg: #e1f5ee;
+  --success-text: #085041;
+  --warn: #ba7517;
+  --warn-bg: #faeeda;
+  --warn-text: #854f0b;
+  --danger: #a32d2d;
+  --danger-bg: #fcebeb;
+  --danger-text: #791f1f;
+  --info: #185fa5;
+  --info-bg: #e6f1fb;
+  --info-text: #0c447c;
+  --radius: 8px;
+  --radius-lg: 12px;
+  --shadow: 0 1px 3px rgba(0,0,0,0.08);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #18181a;
+    --surface: #222224;
+    --surface2: #2c2c2e;
+    --border: rgba(255,255,255,0.1);
+    --border2: rgba(255,255,255,0.18);
+    --text: #f0f0ee;
+    --text2: #a0a09c;
+    --text3: #606060;
+    --accent-bg: #26215c;
+    --accent-text: #afa9ec;
+    --success-bg: #04342c;
+    --success-text: #9fe1cb;
+    --warn-bg: #412402;
+    --warn-text: #fac775;
+    --danger-bg: #501313;
+    --danger-text: #f7c1c1;
+    --info-bg: #042c53;
+    --info-text: #b5d4f4;
+  }
+}
+
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.5; min-height: 100vh; }
+
+/* ── Auth screen ── */
+#auth-screen { display: flex; align-items: center; justify-content: center; min-height: 100vh; }
+.auth-card { background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius-lg); padding: 2.5rem; width: 340px; text-align: center; }
+.auth-logo { width: 48px; height: 48px; background: var(--accent-bg); border-radius: var(--radius-lg); display: flex; align-items: center; justify-content: center; margin: 0 auto 1.5rem; }
+.auth-logo i { font-size: 24px; color: var(--accent); }
+.auth-card h1 { font-size: 18px; font-weight: 500; margin-bottom: 0.25rem; }
+.auth-card p { color: var(--text2); font-size: 13px; margin-bottom: 1.5rem; }
+.btn-primary { width: 100%; padding: 10px; background: var(--accent); color: white; border: none; border-radius: var(--radius); font-size: 14px; font-weight: 500; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; transition: opacity 0.15s; }
+.btn-primary:hover { opacity: 0.88; }
+.btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+.auth-error { margin-top: 1rem; padding: 10px 12px; background: var(--danger-bg); color: var(--danger-text); border-radius: var(--radius); font-size: 13px; display: none; }
+
+/* ── App shell ── */
+#app { display: none; }
+.app-layout { display: flex; min-height: 100vh; }
+
+/* Sidebar */
+.sidebar { width: 220px; background: var(--surface); border-right: 0.5px solid var(--border); display: flex; flex-direction: column; flex-shrink: 0; }
+.sidebar-logo { padding: 1.25rem 1rem; border-bottom: 0.5px solid var(--border); display: flex; align-items: center; gap: 10px; }
+.sidebar-logo .logo-icon { width: 32px; height: 32px; background: var(--accent-bg); border-radius: 8px; display: flex; align-items: center; justify-content: center; }
+.sidebar-logo .logo-icon i { font-size: 18px; color: var(--accent); }
+.sidebar-logo span { font-weight: 500; font-size: 15px; }
+.sidebar-nav { flex: 1; padding: 0.75rem 0; }
+.nav-item { display: flex; align-items: center; gap: 10px; padding: 8px 1rem; color: var(--text2); cursor: pointer; border-left: 2px solid transparent; transition: all 0.12s; font-size: 13px; user-select: none; }
+.nav-item:hover { background: var(--surface2); color: var(--text); }
+.nav-item.active { color: var(--accent); border-left-color: var(--accent); background: var(--accent-bg); }
+.nav-item i { font-size: 18px; flex-shrink: 0; }
+.sidebar-user { padding: 0.75rem 1rem; border-top: 0.5px solid var(--border); }
+.user-info { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.user-avatar { width: 30px; height: 30px; border-radius: 50%; background: var(--accent-bg); display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 500; color: var(--accent-text); flex-shrink: 0; }
+.user-email { font-size: 11px; color: var(--text2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.btn-sm { padding: 5px 10px; border: 0.5px solid var(--border2); border-radius: var(--radius); font-size: 12px; background: transparent; color: var(--text2); cursor: pointer; width: 100%; transition: background 0.12s; }
+.btn-sm:hover { background: var(--surface2); }
+
+/* Main content */
+.main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+.topbar { padding: 0.875rem 1.5rem; border-bottom: 0.5px solid var(--border); background: var(--surface); display: flex; align-items: center; justify-content: space-between; }
+.topbar h2 { font-size: 15px; font-weight: 500; }
+.topbar-actions { display: flex; align-items: center; gap: 8px; }
+.content { flex: 1; overflow-y: auto; padding: 1.5rem; }
+
+/* Stats grid */
+.stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 1.5rem; }
+.stat-card { background: var(--surface2); border-radius: var(--radius); padding: 1rem; }
+.stat-label { font-size: 12px; color: var(--text2); margin-bottom: 4px; }
+.stat-value { font-size: 22px; font-weight: 500; }
+.stat-card.normal .stat-value { color: var(--success); }
+.stat-card.important .stat-value { color: var(--warn); }
+.stat-card.suspicious .stat-value { color: var(--danger); }
+.stat-card.blocked .stat-value { color: var(--danger); }
+
+/* Filter bar */
+.filter-bar { background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius-lg); padding: 1rem; margin-bottom: 1rem; display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+.filter-group { display: flex; flex-direction: column; gap: 4px; }
+.filter-group label { font-size: 11px; color: var(--text2); font-weight: 500; text-transform: uppercase; letter-spacing: 0.04em; }
+.filter-group input, .filter-group select { height: 32px; padding: 0 10px; border: 0.5px solid var(--border2); border-radius: var(--radius); background: var(--surface2); color: var(--text); font-size: 13px; outline: none; }
+.filter-group input:focus, .filter-group select:focus { border-color: var(--accent); }
+.filter-group input[type="search"] { width: 200px; }
+.filter-group input[type="date"] { width: 140px; }
+.filter-group select { width: 120px; }
+.filter-actions { display: flex; gap: 6px; margin-left: auto; }
+.btn-icon { height: 32px; padding: 0 12px; border: 0.5px solid var(--border2); border-radius: var(--radius); background: transparent; color: var(--text2); cursor: pointer; display: flex; align-items: center; gap: 6px; font-size: 13px; transition: background 0.12s; }
+.btn-icon:hover { background: var(--surface2); color: var(--text); }
+.btn-icon.primary { background: var(--accent); color: white; border-color: var(--accent); }
+.btn-icon.primary:hover { opacity: 0.88; }
+.btn-icon i { font-size: 16px; }
+
+/* Table */
+.table-wrap { background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
+.table-scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; min-width: 900px; }
+thead tr { border-bottom: 0.5px solid var(--border); }
+th { padding: 10px 12px; text-align: left; font-size: 11px; font-weight: 500; color: var(--text2); text-transform: uppercase; letter-spacing: 0.04em; white-space: nowrap; }
+tbody tr { border-bottom: 0.5px solid var(--border); transition: background 0.1s; cursor: pointer; }
+tbody tr:last-child { border-bottom: none; }
+tbody tr:hover { background: var(--surface2); }
+td { padding: 10px 12px; font-size: 13px; vertical-align: middle; }
+.td-truncate { max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text2); }
+.td-prompt { max-width: 320px; }
+.td-time { white-space: nowrap; color: var(--text2); font-size: 12px; }
+.td-user { font-size: 12px; }
+
+/* Badges */
+.badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 20px; font-size: 11px; font-weight: 500; white-space: nowrap; }
+.badge-normal { background: var(--success-bg); color: var(--success-text); }
+.badge-important { background: var(--warn-bg); color: var(--warn-text); }
+.badge-suspicious { background: var(--danger-bg); color: var(--danger-text); }
+.badge-blocked { background: var(--danger-bg); color: var(--danger-text); }
+.badge i { font-size: 12px; }
+
+/* Pagination */
+.pagination { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-top: 0.5px solid var(--border); }
+.page-info { font-size: 12px; color: var(--text2); }
+.page-buttons { display: flex; gap: 4px; }
+.page-btn { height: 28px; min-width: 28px; padding: 0 8px; border: 0.5px solid var(--border2); border-radius: var(--radius); background: transparent; color: var(--text2); cursor: pointer; font-size: 12px; display: flex; align-items: center; justify-content: center; transition: background 0.12s; }
+.page-btn:hover:not(:disabled) { background: var(--surface2); }
+.page-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.page-btn.active { background: var(--accent); color: white; border-color: var(--accent); }
+
+/* Detail drawer */
+.drawer-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.35); z-index: 100; }
+.drawer-overlay.open { display: flex; align-items: flex-start; justify-content: flex-end; }
+.drawer { width: 520px; max-width: 100vw; height: 100vh; background: var(--surface); border-left: 0.5px solid var(--border); overflow-y: auto; display: flex; flex-direction: column; }
+.drawer-header { padding: 1.25rem 1.5rem; border-bottom: 0.5px solid var(--border); display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; background: var(--surface); z-index: 1; }
+.drawer-header h3 { font-size: 15px; font-weight: 500; }
+.drawer-close { width: 30px; height: 30px; border: 0.5px solid var(--border2); border-radius: var(--radius); background: transparent; cursor: pointer; display: flex; align-items: center; justify-content: center; color: var(--text2); }
+.drawer-close:hover { background: var(--surface2); }
+.drawer-body { padding: 1.5rem; flex: 1; }
+.drawer-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 1.5rem; }
+.meta-item { background: var(--surface2); border-radius: var(--radius); padding: 10px 12px; }
+.meta-label { font-size: 11px; color: var(--text2); text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 2px; }
+.meta-value { font-size: 13px; font-weight: 500; }
+.drawer-section { margin-bottom: 1.5rem; }
+.drawer-section-label { font-size: 11px; color: var(--text2); text-transform: uppercase; letter-spacing: 0.04em; font-weight: 500; margin-bottom: 8px; }
+.drawer-text { background: var(--surface2); border-radius: var(--radius); padding: 12px; font-size: 13px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; max-height: 280px; overflow-y: auto; color: var(--text); }
+
+/* Loading / empty */
+.loading { display: flex; align-items: center; justify-content: center; padding: 3rem; color: var(--text2); gap: 10px; }
+.empty { text-align: center; padding: 3rem; color: var(--text2); }
+.empty i { font-size: 40px; display: block; margin-bottom: 0.75rem; opacity: 0.4; }
+
+/* Admins tab */
+.admin-list { background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
+.admin-row { display: flex; align-items: center; padding: 12px 16px; border-bottom: 0.5px solid var(--border); gap: 12px; }
+.admin-row:last-child { border-bottom: none; }
+.admin-email { flex: 1; font-size: 13px; }
+.admin-meta { font-size: 12px; color: var(--text3); }
+.btn-danger { padding: 5px 10px; border: 0.5px solid var(--danger); border-radius: var(--radius); font-size: 12px; background: transparent; color: var(--danger-text); cursor: pointer; transition: background 0.12s; }
+.btn-danger:hover { background: var(--danger-bg); }
+.add-admin-row { display: flex; gap: 8px; padding: 1rem; border-top: 0.5px solid var(--border); }
+.add-admin-row input { flex: 1; height: 34px; padding: 0 10px; border: 0.5px solid var(--border2); border-radius: var(--radius); background: var(--surface2); color: var(--text); font-size: 13px; outline: none; }
+.add-admin-row input:focus { border-color: var(--accent); }
+</style>
+</head>
+<body>
+
+<!-- Auth screen -->
+<div id="auth-screen">
+  <div class="auth-card">
+    <div class="auth-logo"><i class="ti ti-shield-check"></i></div>
+    <h1>Audit Portal</h1>
+    <p>Sign in with your organizational account to access the Claude audit logs dashboard.</p>
+    <button class="btn-primary" id="login-btn" onclick="login()">
+      <i class="ti ti-brand-windows"></i>
+      Sign in with Microsoft
+    </button>
+    <div class="auth-error" id="auth-error"></div>
+  </div>
+</div>
+
+<!-- App -->
+<div id="app">
+  <div class="app-layout">
+    <aside class="sidebar">
+      <div class="sidebar-logo">
+        <div class="logo-icon"><i class="ti ti-shield-check"></i></div>
+        <span>Audit Portal</span>
+      </div>
+      <nav class="sidebar-nav">
+        <div class="nav-item active" data-tab="logs" onclick="switchTab('logs')">
+          <i class="ti ti-list-details"></i> Audit logs
+        </div>
+        <div class="nav-item" data-tab="stats" onclick="switchTab('stats')">
+          <i class="ti ti-chart-bar"></i> Statistics
+        </div>
+        <div class="nav-item" data-tab="admins" onclick="switchTab('admins')">
+          <i class="ti ti-users"></i> Admin users
+        </div>
+      </nav>
+      <div class="sidebar-user">
+        <div class="user-info">
+          <div class="user-avatar" id="user-avatar">--</div>
+          <div class="user-email" id="user-email">loading...</div>
+        </div>
+        <button class="btn-sm" onclick="logout()">Sign out</button>
+      </div>
+    </aside>
+
+    <div class="main">
+      <!-- ── Logs tab ── -->
+      <div id="tab-logs">
+        <div class="topbar">
+          <h2>Audit logs</h2>
+          <div class="topbar-actions">
+            <button class="btn-icon" onclick="exportCSV()"><i class="ti ti-download"></i> Export CSV</button>
+            <button class="btn-icon" onclick="loadLogs()"><i class="ti ti-refresh"></i></button>
+          </div>
+        </div>
+        <div class="content">
+          <div class="filter-bar">
+            <div class="filter-group">
+              <label>Search</label>
+              <input type="search" id="f-search" placeholder="Prompt or response…" oninput="debounceSearch()">
+            </div>
+            <div class="filter-group">
+              <label>User</label>
+              <input type="text" id="f-user" placeholder="email…" oninput="debounceSearch()">
+            </div>
+            <div class="filter-group">
+              <label>Label</label>
+              <select id="f-label" onchange="loadLogs()">
+                <option value="all">All labels</option>
+                <option value="normal">Normal</option>
+                <option value="important">Important</option>
+                <option value="suspicious">Suspicious</option>
+              </select>
+            </div>
+            <div class="filter-group">
+              <label>Blocked</label>
+              <select id="f-blocked" onchange="loadLogs()">
+                <option value="all">All</option>
+                <option value="true">Blocked only</option>
+                <option value="false">Passed only</option>
+              </select>
+            </div>
+            <div class="filter-group">
+              <label>From</label>
+              <input type="date" id="f-from" onchange="loadLogs()">
+            </div>
+            <div class="filter-group">
+              <label>To</label>
+              <input type="date" id="f-to" onchange="loadLogs()">
+            </div>
+            <div class="filter-actions">
+              <button class="btn-icon" onclick="clearFilters()"><i class="ti ti-x"></i> Clear</button>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <div class="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Date / Time</th>
+                    <th>User</th>
+                    <th>Label</th>
+                    <th>Model</th>
+                    <th>Prompt</th>
+                    <th>Response</th>
+                    <th>Tokens</th>
+                  </tr>
+                </thead>
+                <tbody id="logs-body">
+                  <tr><td colspan="7"><div class="loading"><i class="ti ti-loader ti-spin"></i> Loading…</div></td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="pagination">
+              <span class="page-info" id="page-info">—</span>
+              <div class="page-buttons" id="page-buttons"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── Stats tab ── -->
+      <div id="tab-stats" style="display:none">
+        <div class="topbar">
+          <h2>Statistics</h2>
+          <button class="btn-icon" onclick="loadStats()"><i class="ti ti-refresh"></i></button>
+        </div>
+        <div class="content">
+          <div class="stats-grid" id="stats-grid">
+            <div class="stat-card"><div class="stat-label">Total logs</div><div class="stat-value" id="s-total">—</div></div>
+            <div class="stat-card normal"><div class="stat-label">Normal</div><div class="stat-value" id="s-normal">—</div></div>
+            <div class="stat-card important"><div class="stat-label">Important</div><div class="stat-value" id="s-important">—</div></div>
+            <div class="stat-card suspicious"><div class="stat-label">Suspicious</div><div class="stat-value" id="s-suspicious">—</div></div>
+            <div class="stat-card blocked"><div class="stat-label">Blocked</div><div class="stat-value" id="s-blocked">—</div></div>
+            <div class="stat-card"><div class="stat-label">Today</div><div class="stat-value" id="s-today">—</div></div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;">
+            <div class="table-wrap">
+              <div style="padding:12px 16px;border-bottom:0.5px solid var(--border);font-size:13px;font-weight:500;">Top users — last 7 days</div>
+              <table>
+                <thead><tr><th>User</th><th>Requests</th></tr></thead>
+                <tbody id="top-users-body"><tr><td colspan="2"><div class="loading">Loading…</div></td></tr></tbody>
+              </table>
+            </div>
+            <div class="table-wrap">
+              <div style="padding:12px 16px;border-bottom:0.5px solid var(--border);font-size:13px;font-weight:500;">Daily volume — last 30 days</div>
+              <table>
+                <thead><tr><th>Date</th><th>Requests</th><th>Suspicious</th></tr></thead>
+                <tbody id="daily-body"><tr><td colspan="3"><div class="loading">Loading…</div></td></tr></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── Admins tab ── -->
+      <div id="tab-admins" style="display:none">
+        <div class="topbar">
+          <h2>Admin users</h2>
+          <button class="btn-icon" onclick="loadAdmins()"><i class="ti ti-refresh"></i></button>
+        </div>
+        <div class="content">
+          <p style="margin-bottom:1rem;color:var(--text2);font-size:13px;">These users can access this admin portal. Changes take effect immediately.</p>
+          <div class="admin-list" id="admin-list">
+            <div class="loading">Loading…</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Detail drawer -->
+<div class="drawer-overlay" id="drawer-overlay" onclick="closeDrawer(event)">
+  <div class="drawer" id="drawer">
+    <div class="drawer-header">
+      <h3>Log detail</h3>
+      <button class="drawer-close" onclick="closeDrawerForce()"><i class="ti ti-x"></i></button>
+    </div>
+    <div class="drawer-body" id="drawer-body"></div>
+  </div>
+</div>
+
+<script>
+const API = '';
+let accessToken = null;
+let currentUser = null;
+let currentPage = 1;
+let searchTimer = null;
+let msalInstance = null;
+
+// ── MSAL setup ──
+const msalConfig = {
+  auth: {
+    clientId: window._ENV_CLIENT_ID || 'REPLACE_WITH_CLIENT_ID',
+    authority: `https://login.microsoftonline.com/${window._ENV_TENANT_ID || 'REPLACE_WITH_TENANT_ID'}`,
+    redirectUri: window.location.origin,
+  },
+  cache: { cacheLocation: 'sessionStorage' },
+};
+
+const loginRequest = {
+  scopes: [`api://${window._ENV_CLIENT_ID || 'REPLACE_WITH_CLIENT_ID'}/access_as_user`],
+};
+
+async function initMsal() {
+  msalInstance = new msal.PublicClientApplication(msalConfig);
+  await msalInstance.initialize();
+  const resp = await msalInstance.handleRedirectPromise();
+  if (resp) {
+    accessToken = resp.accessToken;
+    await finishLogin(resp.account);
+  } else {
+    const accounts = msalInstance.getAllAccounts();
+    if (accounts.length > 0) {
+      try {
+        const silentResp = await msalInstance.acquireTokenSilent({ ...loginRequest, account: accounts[0] });
+        accessToken = silentResp.accessToken;
+        await finishLogin(accounts[0]);
+      } catch { /* show login screen */ }
+    }
+  }
+}
+
+async function login() {
+  const btn = document.getElementById('login-btn');
+  btn.disabled = true;
+  btn.innerHTML = '<i class="ti ti-loader ti-spin"></i> Signing in…';
+  try {
+    await msalInstance.loginRedirect(loginRequest);
+  } catch (e) {
+    showAuthError(e.message);
+    btn.disabled = false;
+    btn.innerHTML = '<i class="ti ti-brand-windows"></i> Sign in with Microsoft';
+  }
+}
+
+async function finishLogin(account) {
+  try {
+    const tokenResp = await msalInstance.acquireTokenSilent({ ...loginRequest, account });
+    accessToken = tokenResp.accessToken;
+
+    const verifyResp = await apiFetch('/auth/verify', { method: 'POST' });
+    if (!verifyResp.ok) throw new Error('Not authorized');
+    const data = await verifyResp.json();
+
+    if (!data.isAdmin) {
+      showAuthError('Your account does not have admin access to this portal.');
+      return;
+    }
+
+    currentUser = data.user;
+    showApp();
+  } catch (e) {
+    showAuthError(e.message);
+  }
+}
+
+function logout() {
+  msalInstance.logoutRedirect();
+}
+
+function showAuthError(msg) {
+  const el = document.getElementById('auth-error');
+  el.textContent = msg;
+  el.style.display = 'block';
+}
+
+function showApp() {
+  document.getElementById('auth-screen').style.display = 'none';
+  document.getElementById('app').style.display = 'block';
+  document.getElementById('user-email').textContent = currentUser.email;
+  const initials = (currentUser.name || currentUser.email).slice(0, 2).toUpperCase();
+  document.getElementById('user-avatar').textContent = initials;
+  loadLogs();
+}
+
+// ── API helper ──
+async function apiFetch(path, opts = {}) {
+  return fetch(API + path, {
+    ...opts,
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${accessToken}`,
+      ...(opts.headers || {}),
+    },
+  });
+}
+
+// ── Tab switching ──
+function switchTab(name) {
+  ['logs','stats','admins'].forEach(t => {
+    document.getElementById(`tab-${t}`).style.display = t === name ? 'flex' : 'none';
+    document.querySelector(`[data-tab="${t}"]`).classList.toggle('active', t === name);
+  });
+  if (name === 'stats') loadStats();
+  if (name === 'admins') loadAdmins();
+}
+
+// Fix tabs to use flex direction column
+document.getElementById('tab-logs').style.display = 'flex';
+document.getElementById('tab-logs').style.flexDirection = 'column';
+document.getElementById('tab-logs').style.height = '100%';
+
+// ── Logs ──
+async function loadLogs(page) {
+  if (page) currentPage = page;
+  const tbody = document.getElementById('logs-body');
+  tbody.innerHTML = `<tr><td colspan="7"><div class="loading"><i class="ti ti-loader ti-spin"></i> Loading…</div></td></tr>`;
+
+  const params = new URLSearchParams({
+    page: currentPage,
+    limit: 50,
+    label: document.getElementById('f-label').value,
+    user: document.getElementById('f-user').value,
+    search: document.getElementById('f-search').value,
+    dateFrom: document.getElementById('f-from').value,
+    dateTo: document.getElementById('f-to').value,
+    blocked: document.getElementById('f-blocked').value,
+  });
+
+  try {
+    const r = await apiFetch(`/api/admin/logs?${params}`);
+    const data = await r.json();
+    renderLogs(data);
+  } catch(e) {
+    tbody.innerHTML = `<tr><td colspan="7"><div class="empty"><i class="ti ti-alert-circle"></i>${e.message}</div></td></tr>`;
+  }
+}
+
+function renderLogs({ rows, total, page, limit }) {
+  const tbody = document.getElementById('logs-body');
+  if (!rows.length) {
+    tbody.innerHTML = `<tr><td colspan="7"><div class="empty"><i class="ti ti-inbox"></i>No logs found</div></td></tr>`;
+  } else {
+    tbody.innerHTML = rows.map(r => `
+      <tr onclick="openDrawer(${JSON.stringify(r).replace(/"/g,'&quot;')})">
+        <td class="td-time">${formatDate(r.created_at)}</td>
+        <td class="td-user">${esc(r.user_email)}</td>
+        <td>${labelBadge(r.label, r.blocked)}</td>
+        <td style="font-size:11px;color:var(--text2)">${esc(r.model || '—')}</td>
+        <td class="td-truncate td-prompt">${esc(r.prompt)}</td>
+        <td class="td-truncate">${esc(r.response || '—')}</td>
+        <td style="font-size:12px;color:var(--text2);white-space:nowrap">${r.input_tokens != null ? `↑${r.input_tokens} ↓${r.output_tokens}` : '—'}</td>
+      </tr>
+    `).join('');
+  }
+
+  const totalPages = Math.ceil(total / limit);
+  document.getElementById('page-info').textContent = `${total.toLocaleString()} results — page ${page} of ${totalPages}`;
+  renderPagination(page, totalPages);
+}
+
+function renderPagination(current, total) {
+  const el = document.getElementById('page-buttons');
+  let pages = [];
+  if (total <= 7) {
+    pages = Array.from({length: total}, (_,i) => i+1);
+  } else {
+    pages = [1];
+    if (current > 3) pages.push('…');
+    for (let i = Math.max(2, current-1); i <= Math.min(total-1, current+1); i++) pages.push(i);
+    if (current < total - 2) pages.push('…');
+    pages.push(total);
+  }
+
+  el.innerHTML = `
+    <button class="page-btn" onclick="loadLogs(${current-1})" ${current===1?'disabled':''}>‹</button>
+    ${pages.map(p => typeof p === 'number'
+      ? `<button class="page-btn ${p===current?'active':''}" onclick="loadLogs(${p})">${p}</button>`
+      : `<span class="page-btn" style="border:none;cursor:default">…</span>`
+    ).join('')}
+    <button class="page-btn" onclick="loadLogs(${current+1})" ${current===total?'disabled':''}>›</button>
+  `;
+}
+
+function debounceSearch() {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => loadLogs(1), 350);
+}
+
+function clearFilters() {
+  ['f-search','f-user','f-from','f-to'].forEach(id => document.getElementById(id).value = '');
+  ['f-label','f-blocked'].forEach(id => document.getElementById(id).selectedIndex = 0);
+  loadLogs(1);
+}
+
+// ── Stats ──
+async function loadStats() {
+  try {
+    const r = await apiFetch('/api/admin/stats');
+    const s = await r.json();
+    document.getElementById('s-total').textContent = s.total.toLocaleString();
+    document.getElementById('s-normal').textContent = s.normal.toLocaleString();
+    document.getElementById('s-important').textContent = s.important.toLocaleString();
+    document.getElementById('s-suspicious').textContent = s.suspicious.toLocaleString();
+    document.getElementById('s-blocked').textContent = s.blocked.toLocaleString();
+    document.getElementById('s-today').textContent = s.today.toLocaleString();
+
+    document.getElementById('top-users-body').innerHTML = s.topUsers.length
+      ? s.topUsers.map(u => `<tr><td style="font-size:12px">${esc(u.user_email)}</td><td style="font-size:12px">${u.count}</td></tr>`).join('')
+      : `<tr><td colspan="2" class="empty">No data</td></tr>`;
+
+    document.getElementById('daily-body').innerHTML = s.dailyVolume.length
+      ? s.dailyVolume.slice().reverse().map(d => `<tr>
+          <td style="font-size:12px">${d.day}</td>
+          <td style="font-size:12px">${d.count}</td>
+          <td style="font-size:12px;color:var(--danger-text)">${d.suspicious_count || 0}</td>
+        </tr>`).join('')
+      : `<tr><td colspan="3" class="empty">No data</td></tr>`;
+  } catch(e) { console.error(e); }
+}
+
+// ── Admins ──
+async function loadAdmins() {
+  const el = document.getElementById('admin-list');
+  el.innerHTML = '<div class="loading">Loading…</div>';
+  try {
+    const r = await apiFetch('/api/admin/admins');
+    const admins = await r.json();
+    el.innerHTML = admins.map(a => `
+      <div class="admin-row">
+        <div class="user-avatar" style="width:32px;height:32px;font-size:12px">${a.email.slice(0,2).toUpperCase()}</div>
+        <div class="admin-email">${esc(a.email)}</div>
+        <div class="admin-meta">Added ${formatDate(a.added_at)}</div>
+        <button class="btn-danger" onclick="removeAdmin('${esc(a.email)}')">Remove</button>
+      </div>
+    `).join('') + `
+      <div class="add-admin-row">
+        <input type="email" id="new-admin-email" placeholder="colleague@company.com">
+        <button class="btn-icon primary" onclick="addAdmin()"><i class="ti ti-plus"></i> Add admin</button>
+      </div>
+    `;
+  } catch(e) { el.innerHTML = `<div class="empty">${e.message}</div>`; }
+}
+
+async function addAdmin() {
+  const email = document.getElementById('new-admin-email').value.trim();
+  if (!email) return;
+  await apiFetch('/api/admin/admins', { method: 'POST', body: JSON.stringify({ email }) });
+  loadAdmins();
+}
+
+async function removeAdmin(email) {
+  if (!confirm(`Remove admin access for ${email}?`)) return;
+  await apiFetch(`/api/admin/admins/${encodeURIComponent(email)}`, { method: 'DELETE' });
+  loadAdmins();
+}
+
+// ── Drawer ──
+function openDrawer(row) {
+  document.getElementById('drawer-body').innerHTML = `
+    <div class="drawer-meta">
+      <div class="meta-item"><div class="meta-label">Date / Time</div><div class="meta-value">${formatDate(row.created_at)}</div></div>
+      <div class="meta-item"><div class="meta-label">User</div><div class="meta-value" style="font-size:12px">${esc(row.user_email)}</div></div>
+      <div class="meta-item"><div class="meta-label">Label</div><div class="meta-value">${labelBadge(row.label, row.blocked)}</div></div>
+      <div class="meta-item"><div class="meta-label">Model</div><div class="meta-value">${esc(row.model || '—')}</div></div>
+      <div class="meta-item"><div class="meta-label">Input tokens</div><div class="meta-value">${row.input_tokens ?? '—'}</div></div>
+      <div class="meta-item"><div class="meta-label">Output tokens</div><div class="meta-value">${row.output_tokens ?? '—'}</div></div>
+      ${row.duration_ms ? `<div class="meta-item"><div class="meta-label">Duration</div><div class="meta-value">${row.duration_ms}ms</div></div>` : ''}
+      <div class="meta-item"><div class="meta-label">Blocked</div><div class="meta-value">${row.blocked ? 'Yes' : 'No'}</div></div>
+    </div>
+    <div class="drawer-section">
+      <div class="drawer-section-label">Prompt</div>
+      <div class="drawer-text">${esc(row.prompt || '—')}</div>
+    </div>
+    <div class="drawer-section">
+      <div class="drawer-section-label">Response</div>
+      <div class="drawer-text">${esc(row.response || row.blocked ? (row.blocked ? '[Blocked — not sent to Claude]' : '—') : '—')}</div>
+    </div>
+  `;
+  document.getElementById('drawer-overlay').classList.add('open');
+}
+
+function closeDrawer(e) {
+  if (e.target === document.getElementById('drawer-overlay')) closeDrawerForce();
+}
+function closeDrawerForce() {
+  document.getElementById('drawer-overlay').classList.remove('open');
+}
+
+// ── Export ──
+function exportCSV() {
+  const params = new URLSearchParams({
+    label: document.getElementById('f-label').value,
+    user: document.getElementById('f-user').value,
+    search: document.getElementById('f-search').value,
+    dateFrom: document.getElementById('f-from').value,
+    dateTo: document.getElementById('f-to').value,
+    blocked: document.getElementById('f-blocked').value,
+  });
+  const url = `${API}/api/admin/logs/export?${params}`;
+  const a = document.createElement('a');
+  a.href = url;
+  a.click();
+}
+
+// ── Helpers ──
+function esc(s) {
+  return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function formatDate(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  return d.toLocaleDateString('en-GB', {day:'2-digit',month:'short',year:'numeric'}) + ' ' +
+         d.toLocaleTimeString('en-GB', {hour:'2-digit',minute:'2-digit'});
+}
+
+function labelBadge(label, blocked) {
+  if (blocked) return `<span class="badge badge-blocked"><i class="ti ti-ban"></i>Blocked</span>`;
+  const map = { normal: 'badge-normal', important: 'badge-important', suspicious: 'badge-suspicious' };
+  const icons = { normal: 'ti-check', important: 'ti-alert-triangle', suspicious: 'ti-alert-octagon' };
+  return `<span class="badge ${map[label]||'badge-normal'}"><i class="ti ${icons[label]||'ti-check'}"></i>${label}</span>`;
+}
+
+// ── Tab layout fix ──
+['tab-stats','tab-admins'].forEach(id => {
+  const el = document.getElementById(id);
+  el.style.display = 'none';
+  el.style.flexDirection = 'column';
+  el.style.height = '100%';
+});
+
+// ── Init ──
+initMsal();
+</script>
+</body>
+</html>
